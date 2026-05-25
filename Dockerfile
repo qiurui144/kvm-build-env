@@ -10,11 +10,15 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     # cross-compile core
     gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
-    libc6-dev-arm64-cross \
+    gcc-riscv64-linux-gnu g++-riscv64-linux-gnu \
+    libc6-dev-arm64-cross libc6-dev-riscv64-cross \
     # native build essentials
     build-essential \
     cmake make pkg-config \
     clang lld llvm \
+    # kernel build deps (per docs/RK3588_KERNEL_AUDIT.md §1 — without these
+    # `make Image dtbs` fails at first config / version-string / BTF step)
+    bc flex bison libssl-dev libelf-dev dwarves \
     # debian packaging
     debhelper dpkg-dev fakeroot \
     # version control + GitHub
@@ -22,7 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # scripting + JSON / YAML
     bash python3 python3-pip jq \
     # archive tools (sd-fuse needs xz/zst)
-    xz-utils zstd \
+    xz-utils zstd cpio kmod \
     # net deps
     wget gnupg2 \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
