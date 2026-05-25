@@ -41,10 +41,22 @@ RUN curl -fsSL --max-time 60 --retry 3 \
     && apt-get clean && rm -rf /var/lib/apt/lists/* \
     || echo "WARN: gh CLI install failed (offline?); image still functional without it"
 
-# Go 1.24 (pinned)
+# Go 1.24 (pinned). Download to tmp then extract — separates network
+# from extraction so curl --retry can recover from broken transfers.
+# Mirror fallback: go.dev → mirrors.aliyun.com for CN-hosted CI runners.
 ENV GO_VERSION=1.24.0
-RUN curl -fsSL https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz \
-    | tar -C /usr/local -xz
+RUN set -eux; \
+    for URL in \
+        "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" \
+        "https://mirrors.aliyun.com/golang/go${GO_VERSION}.linux-amd64.tar.gz" \
+        "https://gomirrors.org/dl/go/go${GO_VERSION}.linux-amd64.tar.gz" ; do \
+        if curl -fsSL --retry 5 --retry-delay 5 --max-time 300 -o /tmp/go.tar.gz "$URL"; then \
+            echo "got Go from $URL"; break; \
+        fi; \
+    done; \
+    test -s /tmp/go.tar.gz; \
+    tar -C /usr/local -xzf /tmp/go.tar.gz; \
+    rm /tmp/go.tar.gz
 ENV PATH="/usr/local/go/bin:${PATH}"
 ENV GOPATH=/go
 ENV GOCACHE=/go/cache
@@ -60,11 +72,21 @@ ENV CARGO_HOME=/root/.cargo
 ENV RUSTUP_HOME=/root/.rustup
 ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
 
-# Node 22 (pinned)
+# Node 22 (pinned). Same retry+mirror pattern as Go above.
 ENV NODE_VERSION=22.13.1
-RUN curl -fsSL https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz \
-    | tar -xJ -C /usr/local --strip-components=1
-RUN node --version && npm --version
+RUN set -eux; \
+    for URL in \
+        "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
+        "https://mirrors.aliyun.com/nodejs-release/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
+        "https://npmmirror.com/mirrors/node/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" ; do \
+        if curl -fsSL --retry 5 --retry-delay 5 --max-time 300 -o /tmp/node.tar.xz "$URL"; then \
+            echo "got Node from $URL"; break; \
+        fi; \
+    done; \
+    test -s /tmp/node.tar.xz; \
+    tar -xJ -C /usr/local --strip-components=1 -f /tmp/node.tar.xz; \
+    rm /tmp/node.tar.xz; \
+    node --version && npm --version
 
 # Cross-arch sysroot for cargo aarch64 link
 ENV PKG_CONFIG_PATH=/usr/lib/aarch64-linux-gnu/pkgconfig
