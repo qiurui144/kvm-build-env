@@ -1,0 +1,60 @@
+name: release
+
+# Build + push Docker image to GHCR on tag push.
+# Local builds from constrained dev hosts hit upstream go.dev /
+# nodejs.org rate-limit / TLS truncation; CI runners have stable
+# connectivity so this is the canonical build path.
+#
+# Security: github.ref_name is GitHub-controlled (set by infra, not
+# user input) — routed via env: to avoid command-injection risk on
+# the off chance the convention changes.
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract tag
+        id: meta
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          VER="${REF_NAME#v}"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build + push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64
+          tags: |
+            ghcr.io/qiurui144/kvm-build-env:${{ steps.meta.outputs.version }}
+            ghcr.io/qiurui144/kvm-build-env:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
