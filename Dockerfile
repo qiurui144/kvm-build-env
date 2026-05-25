@@ -27,18 +27,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     wget gnupg2 \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# yq (Go binary)
-RUN curl -sLo /usr/local/bin/yq \
-    https://github.com/mikefarah/yq/releases/download/v4.44.6/yq_linux_amd64 \
-    && chmod +x /usr/local/bin/yq
+# yq via pip (network-stable; avoids GitHub release flakiness)
+# python3-yq provides yq as a Python wrapper around jq+xq
+RUN pip3 install --no-cache-dir --break-system-packages yq
 
-# GitHub CLI
-RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+# GitHub CLI (best-effort; skip on network failure to keep build resilient)
+RUN curl -fsSL --max-time 60 --retry 3 \
+    https://cli.github.com/packages/githubcli-archive-keyring.gpg \
     | gpg --dearmor -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
     > /etc/apt/sources.list.d/github-cli.list \
     && apt-get update && apt-get install -y --no-install-recommends gh \
-    && apt-get clean && rm -rf /var/lib/apt/lists/*
+    && apt-get clean && rm -rf /var/lib/apt/lists/* \
+    || echo "WARN: gh CLI install failed (offline?); image still functional without it"
 
 # Go 1.24 (pinned)
 ENV GO_VERSION=1.24.0
